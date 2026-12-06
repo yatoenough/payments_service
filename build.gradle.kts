@@ -39,6 +39,14 @@ dependencies {
     testAnnotationProcessor("org.projectlombok:lombok")
 }
 
+tasks.jar {
+    enabled = false
+}
+
+tasks.bootJar {
+    archiveFileName = "app.jar"
+}
+
 tasks.withType<Test> {
     useJUnitPlatform()
 }

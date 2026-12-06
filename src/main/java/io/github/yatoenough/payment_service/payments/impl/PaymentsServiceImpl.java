@@ -5,12 +5,15 @@ import io.github.yatoenough.payment_service.idempotency.IdempotencyService;
 import io.github.yatoenough.payment_service.idempotency.RequestHasher;
 import io.github.yatoenough.payment_service.payments.CreatePaymentResult;
 import io.github.yatoenough.payment_service.payments.Payment;
+import io.github.yatoenough.payment_service.payments.PaymentSpecifications;
 import io.github.yatoenough.payment_service.payments.PaymentStatus;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
 import io.github.yatoenough.payment_service.payments.PaymentsService;
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
 import io.github.yatoenough.payment_service.payments.dto.PaymentDto;
 import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -64,6 +67,12 @@ public class PaymentsServiceImpl implements PaymentsService {
     public Payment getPaymentById(UUID id) {
         return paymentsRepository.findById(id)
                 .orElseThrow(() -> new PaymentNotFoundException(id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Payment> listPayments(PaymentStatus status, String currency, Pageable pageable) {
+        return paymentsRepository.findAll(PaymentSpecifications.filter(status, currency), pageable);
     }
 
 }

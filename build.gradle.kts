@@ -15,6 +15,10 @@ java {
     }
 }
 
+springBoot {
+    buildInfo()
+}
+
 checkstyle {
     toolVersion = "14.5.0"
     configDirectory = file("config/checkstyle")
@@ -26,6 +30,7 @@ repositories {
 }
 
 dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")

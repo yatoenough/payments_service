@@ -47,7 +47,20 @@ docker compose up -d postgres
 
 The API is then available on `http://localhost:8080`, with Swagger UI at `/swagger` and the OpenAPI document at `/api-docs`.
 
-The Docker image is a multi-stage build. The runtime image contains only a JRE and the application, and runs as a non-root `app` user.
+The Docker image is a multi-stage build. The runtime image contains only a JRE and the application, and runs as a non-root `app` user. The image defines a `HEALTHCHECK` against the readiness probe, so `docker ps` shows whether the service is healthy.
+
+## Monitoring
+
+Spring Boot Actuator exposes operational endpoints under `/actuator`:
+
+| Path                          | Description                                                       |
+|-------------------------------|-------------------------------------------------------------------|
+| `/actuator/health`            | Overall status (`UP` or `DOWN`), without component details        |
+| `/actuator/health/liveness`   | Is the process alive. A failure means it should be restarted      |
+| `/actuator/health/readiness`  | Can it serve traffic. Includes the database check, returns `503` when the database is unreachable |
+| `/actuator/info`              | Build information (artifact, version, build time)                 |
+
+Other actuator endpoints such as `env`, `beans` and `metrics` are not exposed, because the service has no authentication yet.
 
 ## API
 

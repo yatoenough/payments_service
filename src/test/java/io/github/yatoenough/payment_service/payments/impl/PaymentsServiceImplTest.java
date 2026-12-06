@@ -1,23 +1,33 @@
 package io.github.yatoenough.payment_service.payments.impl;
 
+import io.github.yatoenough.payment_service.idempotency.CachedResponse;
+import io.github.yatoenough.payment_service.idempotency.IdempotencyService;
+import io.github.yatoenough.payment_service.idempotency.RequestHasher;
+import io.github.yatoenough.payment_service.payments.CreatePaymentResult;
 import io.github.yatoenough.payment_service.payments.Payment;
 import io.github.yatoenough.payment_service.payments.PaymentStatus;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
+import io.github.yatoenough.payment_service.payments.dto.PaymentDto;
 import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,20 +37,72 @@ class PaymentsServiceImplTest {
     @Mock
     PaymentsRepository repository;
 
-    @InjectMocks
+    @Mock
+    IdempotencyService idempotency;
+
+    final JsonMapper json = JsonMapper.builder().build();
+    final RequestHasher hasher = new RequestHasher();
+
     PaymentsServiceImpl service;
 
+    @BeforeEach
+    void setUp() {
+        service = new PaymentsServiceImpl(repository, idempotency, hasher, json);
+    }
+
+    private static Payment persisted(Payment p) {
+        p.setId(UUID.randomUUID());
+        p.setCreatedAt(Instant.now());
+        p.setUpdatedAt(p.getCreatedAt());
+        return p;
+    }
+
     @Test
-    void createSavesPendingPaymentWithGivenFields() {
-        when(repository.save(any(Payment.class))).thenAnswer(i -> i.getArgument(0));
+    void createSavesPendingPaymentAndStoresResponse() {
+        when(idempotency.claimOrReplay(eq("k1"), anyString())).thenReturn(Optional.empty());
+        when(repository.save(any(Payment.class))).thenAnswer(i -> {
+            return persisted(i.getArgument(0));
+        });
 
-        Payment result = service.createNewPayment(new CreatePaymentDto(1000L, "USD"));
+        CreatePaymentResult result = service.createPayment("k1", new CreatePaymentDto(1000L, "USD"));
 
-        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
-        verify(repository).save(captor.capture());
-        assertThat(captor.getValue().getAmount()).isEqualTo(1000);
-        assertThat(captor.getValue().getCurrency()).isEqualTo("USD");
-        assertThat(result.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getAmount()).isEqualTo(1000);
+        assertThat(saved.getValue().getCurrency()).isEqualTo("USD");
+        assertThat(result.status()).isEqualTo(201);
+        assertThat(result.replayed()).isFalse();
+        assertThat(result.payment().status()).isEqualTo(PaymentStatus.PENDING);
+        verify(idempotency).complete(eq("k1"), eq(saved.getValue().getId()), eq(201), anyString());
+    }
+
+    @Test
+    void createHashesRequestContents() {
+        when(idempotency.claimOrReplay(anyString(), anyString())).thenReturn(Optional.empty());
+        when(repository.save(any(Payment.class))).thenAnswer(i -> {
+            return persisted(i.getArgument(0));
+        });
+
+        service.createPayment("k1", new CreatePaymentDto(1000L, "USD"));
+
+        verify(idempotency).claimOrReplay("k1", hasher.hash("POST /payments", 1000L, "USD"));
+    }
+
+    @Test
+    void replayReturnsCachedPaymentWithoutSaving() {
+        UUID id = UUID.randomUUID();
+        Instant now = Instant.parse("2026-12-06T10:00:00Z");
+        PaymentDto cached = new PaymentDto(id, 1000, "USD", PaymentStatus.PENDING, now, now);
+        when(idempotency.claimOrReplay(eq("k1"), anyString()))
+                .thenReturn(Optional.of(new CachedResponse(201, json.writeValueAsString(cached))));
+
+        CreatePaymentResult result = service.createPayment("k1", new CreatePaymentDto(1000L, "USD"));
+
+        assertThat(result.replayed()).isTrue();
+        assertThat(result.status()).isEqualTo(201);
+        assertThat(result.payment()).isEqualTo(cached);
+        verify(repository, never()).save(any());
+        verify(idempotency, never()).complete(any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
     }
 
     @Test

@@ -1,42 +1,68 @@
 package io.github.yatoenough.payment_service.payments.impl;
 
+import io.github.yatoenough.payment_service.idempotency.CachedResponse;
+import io.github.yatoenough.payment_service.idempotency.IdempotencyService;
+import io.github.yatoenough.payment_service.idempotency.RequestHasher;
+import io.github.yatoenough.payment_service.payments.CreatePaymentResult;
 import io.github.yatoenough.payment_service.payments.Payment;
 import io.github.yatoenough.payment_service.payments.PaymentStatus;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
 import io.github.yatoenough.payment_service.payments.PaymentsService;
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
+import io.github.yatoenough.payment_service.payments.dto.PaymentDto;
 import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class PaymentsServiceImpl implements PaymentsService {
-    private final PaymentsRepository paymentsRepository;
 
-    @Autowired
-    public PaymentsServiceImpl(PaymentsRepository paymentsRepository) {
+    private static final String CREATE_OPERATION = "POST /payments";
+    private static final int CREATED = 201;
+
+    private final PaymentsRepository paymentsRepository;
+    private final IdempotencyService idempotencyService;
+    private final RequestHasher requestHasher;
+    private final JsonMapper jsonMapper;
+
+    public PaymentsServiceImpl(PaymentsRepository paymentsRepository, IdempotencyService idempotencyService,
+                               RequestHasher requestHasher, JsonMapper jsonMapper) {
         this.paymentsRepository = paymentsRepository;
+        this.idempotencyService = idempotencyService;
+        this.requestHasher = requestHasher;
+        this.jsonMapper = jsonMapper;
     }
 
     @Override
     @Transactional
-    public Payment createNewPayment(CreatePaymentDto dto) {
-        Payment payment = new Payment();
+    public CreatePaymentResult createPayment(String idempotencyKey, CreatePaymentDto dto) {
+        String hash = requestHasher.hash(CREATE_OPERATION, dto.amount(), dto.currency());
 
+        Optional<CachedResponse> cached = idempotencyService.claimOrReplay(idempotencyKey, hash);
+        if (cached.isPresent()) {
+            PaymentDto replayed = jsonMapper.readValue(cached.get().body(), PaymentDto.class);
+            return new CreatePaymentResult(cached.get().status(), replayed, true);
+        }
+
+        Payment payment = new Payment();
         payment.setAmount(dto.amount());
         payment.setCurrency(dto.currency());
         payment.setStatus(PaymentStatus.PENDING);
+        Payment saved = paymentsRepository.save(payment);
 
-        return this.paymentsRepository.save(payment);
+        PaymentDto response = PaymentDto.from(saved);
+        idempotencyService.complete(idempotencyKey, saved.getId(), CREATED, jsonMapper.writeValueAsString(response));
+        return new CreatePaymentResult(CREATED, response, false);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Payment getPaymentById(UUID id) {
-        return this.paymentsRepository.findById(id)
+        return paymentsRepository.findById(id)
                 .orElseThrow(() -> new PaymentNotFoundException(id));
     }
 

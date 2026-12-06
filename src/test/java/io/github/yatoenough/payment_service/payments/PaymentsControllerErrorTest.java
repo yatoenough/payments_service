@@ -40,7 +40,7 @@ class PaymentsControllerErrorTest {
 
     @Test
     void negativeAmountIsRejected() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/payments").header("Idempotency-Key", "k1").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":-5,\"currency\":\"USD\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
@@ -50,7 +50,7 @@ class PaymentsControllerErrorTest {
 
     @Test
     void zeroAmountIsRejected() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/payments").header("Idempotency-Key", "k1").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":0,\"currency\":\"USD\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
@@ -58,7 +58,7 @@ class PaymentsControllerErrorTest {
 
     @Test
     void missingAmountIsRejected() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/payments").header("Idempotency-Key", "k1").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currency\":\"USD\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("amount"));
@@ -66,7 +66,7 @@ class PaymentsControllerErrorTest {
 
     @Test
     void invalidCurrencyIsRejected() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/payments").header("Idempotency-Key", "k1").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":10,\"currency\":\"XYZ\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("currency"));
@@ -74,14 +74,14 @@ class PaymentsControllerErrorTest {
 
     @Test
     void allViolationsAreReported() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mvc.perform(post("/payments").header("Idempotency-Key", "k1").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.length()").value(2));
     }
 
     @Test
     void malformedJsonIsRejected() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+        mvc.perform(post("/payments").header("Idempotency-Key", "k1").contentType(MediaType.APPLICATION_JSON).content("{not json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("MALFORMED_REQUEST"))
                 .andExpect(jsonPath("$.path").value("/payments"));
@@ -110,7 +110,7 @@ class PaymentsControllerErrorTest {
 
     @Test
     void unsupportedMediaTypeReturnsErrorResponse() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.TEXT_PLAIN).content("hi"))
+        mvc.perform(post("/payments").header("Idempotency-Key", "k1").contentType(MediaType.TEXT_PLAIN).content("hi"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.error").value("UNSUPPORTED_MEDIA_TYPE"));
     }

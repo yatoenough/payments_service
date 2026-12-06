@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -15,6 +16,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.Comparator;
 import java.util.List;
 
 @RestControllerAdvice
@@ -31,7 +33,7 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleBodyValidation(MethodArgumentNotValidException ex, HttpServletRequest req) {
         List<FieldErrorDto> errors = ex.getBindingResult().getFieldErrors().stream()
                 .map(e -> new FieldErrorDto(e.getField(), e.getDefaultMessage()))
-                .sorted(java.util.Comparator.comparing(FieldErrorDto::field))
+                .sorted(Comparator.comparing(FieldErrorDto::field))
                 .toList();
         return respond(ErrorCode.VALIDATION_FAILED, "Validation failed", req, errors);
     }
@@ -39,8 +41,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HandlerMethodValidationException.class)
     ResponseEntity<ErrorResponse> handleParamValidation(HandlerMethodValidationException ex, HttpServletRequest req) {
         List<FieldErrorDto> errors = ex.getParameterValidationResults().stream()
-                .flatMap(r -> r.getResolvableErrors().stream()
-                        .map(e -> new FieldErrorDto(r.getMethodParameter().getParameterName(), e.getDefaultMessage())))
+                .flatMap(result -> result instanceof ParameterErrors parameterErrors
+                        ? parameterErrors.getFieldErrors().stream()
+                        .map(e -> new FieldErrorDto(e.getField(), e.getDefaultMessage()))
+                        : result.getResolvableErrors().stream()
+                        .map(e -> new FieldErrorDto(result.getMethodParameter().getParameterName(), e.getDefaultMessage())))
+                .sorted(Comparator.comparing(FieldErrorDto::field))
                 .toList();
         return respond(ErrorCode.VALIDATION_FAILED, "Validation failed", req, errors);
     }

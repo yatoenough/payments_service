@@ -3,6 +3,8 @@ package io.github.yatoenough.payment_service.payments;
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
 import io.github.yatoenough.payment_service.payments.dto.PaymentDto;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -29,15 +31,21 @@ public class PaymentsController {
     }
 
     @PostMapping
-    public ResponseEntity<PaymentDto> createPayment(@Valid @RequestBody CreatePaymentDto dto) {
-        Payment payment = paymentsService.createNewPayment(dto);
+    public ResponseEntity<PaymentDto> createPayment(
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
+            @Valid @RequestBody CreatePaymentDto dto) {
+        CreatePaymentResult result = paymentsService.createPayment(idempotencyKey, dto);
 
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
-                .buildAndExpand(payment.getId())
+                .buildAndExpand(result.payment().id())
                 .toUri();
 
-        return ResponseEntity.created(location).body(PaymentDto.from(payment));
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(result.status()).location(location);
+        if (result.replayed()) {
+            response.header("Idempotent-Replayed", "true");
+        }
+        return response.body(result.payment());
     }
 
 }

@@ -12,6 +12,8 @@ import io.github.yatoenough.payment_service.payments.PaymentsService;
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
 import io.github.yatoenough.payment_service.payments.dto.PaymentDto;
 import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
+import io.github.yatoenough.payment_service.processing.PaymentCreatedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -31,13 +33,15 @@ public class PaymentsServiceImpl implements PaymentsService {
     private final IdempotencyService idempotencyService;
     private final RequestHasher requestHasher;
     private final JsonMapper jsonMapper;
+    private final ApplicationEventPublisher events;
 
     public PaymentsServiceImpl(PaymentsRepository paymentsRepository, IdempotencyService idempotencyService,
-                               RequestHasher requestHasher, JsonMapper jsonMapper) {
+                               RequestHasher requestHasher, JsonMapper jsonMapper, ApplicationEventPublisher events) {
         this.paymentsRepository = paymentsRepository;
         this.idempotencyService = idempotencyService;
         this.requestHasher = requestHasher;
         this.jsonMapper = jsonMapper;
+        this.events = events;
     }
 
     @Override
@@ -59,6 +63,7 @@ public class PaymentsServiceImpl implements PaymentsService {
         Payment saved = paymentsRepository.save(payment);
 
         PaymentDto response = PaymentDto.from(saved);
+        events.publishEvent(new PaymentCreatedEvent(saved.getId()));
         idempotencyService.complete(clientId, idempotencyKey, saved.getId(), CREATED, jsonMapper.writeValueAsString(response));
         return new CreatePaymentResult(CREATED, response, false);
     }

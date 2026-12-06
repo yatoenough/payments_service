@@ -5,6 +5,7 @@ import io.github.yatoenough.payment_service.TestcontainersConfiguration;
 import io.github.yatoenough.payment_service.clients.ClientsService;
 import io.github.yatoenough.payment_service.payments.Payment;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
+import io.github.yatoenough.payment_service.processing.PaymentProcessor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,10 +19,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,7 +33,11 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -50,6 +57,9 @@ class IdempotentPaymentsIT {
 
     @MockitoSpyBean
     PaymentsRepository paymentsRepository;
+
+    @MockitoSpyBean
+    PaymentProcessor processor;
 
     @Autowired
     ClientsService clients;
@@ -233,5 +243,10 @@ class IdempotentPaymentsIT {
         assertThat(replays).isEqualTo(threads - 1);
         assertThat(count("payments")).isEqualTo(1);
         assertThat(count("idempotency_keys")).isEqualTo(1);
+        UUID paymentId = UUID.fromString(jdbc.queryForObject("select id::text from payments", String.class));
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> verify(processor, times(1)).charge(argThat(r -> r.paymentId().equals(paymentId))));
+        Thread.sleep(200);
+        verify(processor, times(1)).charge(argThat(r -> r.paymentId().equals(paymentId)));
     }
 }

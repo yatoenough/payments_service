@@ -10,12 +10,14 @@ import io.github.yatoenough.payment_service.payments.PaymentsRepository;
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
 import io.github.yatoenough.payment_service.payments.dto.PaymentDto;
 import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
+import io.github.yatoenough.payment_service.processing.PaymentCreatedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -48,6 +50,9 @@ class PaymentsServiceImplTest {
     @Mock
     IdempotencyService idempotency;
 
+    @Mock
+    ApplicationEventPublisher events;
+
     final JsonMapper json = JsonMapper.builder().build();
     final RequestHasher hasher = new RequestHasher();
 
@@ -55,7 +60,7 @@ class PaymentsServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new PaymentsServiceImpl(repository, idempotency, hasher, json);
+        service = new PaymentsServiceImpl(repository, idempotency, hasher, json, events);
     }
 
     private static Payment persisted(Payment p) {
@@ -83,6 +88,7 @@ class PaymentsServiceImplTest {
         assertThat(result.replayed()).isFalse();
         assertThat(result.payment().status()).isEqualTo(PaymentStatus.PENDING);
         verify(idempotency).complete(eq(CLIENT), eq("k1"), eq(saved.getValue().getId()), eq(201), anyString());
+        verify(events).publishEvent(new PaymentCreatedEvent(saved.getValue().getId()));
     }
 
     @Test
@@ -111,6 +117,7 @@ class PaymentsServiceImplTest {
         assertThat(result.status()).isEqualTo(201);
         assertThat(result.payment()).isEqualTo(cached);
         verify(repository, never()).save(any());
+        verify(events, never()).publishEvent(any(Object.class));
         verify(idempotency, never()).complete(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
     }
 

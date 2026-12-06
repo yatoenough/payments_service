@@ -25,12 +25,12 @@ class PaymentDtoTest {
 
         PaymentDto dto = PaymentDto.from(payment);
 
-        assertThat(dto).isEqualTo(new PaymentDto(id, 500, "USD", PaymentStatus.SUCCEEDED, now, now));
+        assertThat(dto).isEqualTo(new PaymentDto(id, 500, "USD", PaymentStatus.SUCCEEDED, null, now, now));
     }
 
     @Test
     void toEntityMapsAmountAndCurrencyOnly() {
-        PaymentDto dto = new PaymentDto(UUID.randomUUID(), 700, "EUR", PaymentStatus.FAILED, Instant.now(), Instant.now());
+        PaymentDto dto = new PaymentDto(UUID.randomUUID(), 700, "EUR", PaymentStatus.FAILED, "card_declined", Instant.now(), Instant.now());
 
         Payment payment = dto.toEntity();
 
@@ -38,5 +38,14 @@ class PaymentDtoTest {
         assertThat(payment.getCurrency()).isEqualTo("EUR");
         assertThat(payment.getId()).isNull();
         assertThat(payment.getStatus()).isNull();
+    }
+
+    @Test
+    void fromIncludesFailureReason() {
+        Payment payment = new Payment();
+        payment.setStatus(PaymentStatus.FAILED);
+        payment.setFailureReason("insufficient_funds");
+
+        assertThat(PaymentDto.from(payment).failureReason()).isEqualTo("insufficient_funds");
     }
 }

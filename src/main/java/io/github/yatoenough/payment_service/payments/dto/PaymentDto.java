@@ -12,6 +12,7 @@ public record PaymentDto(
         long amount,
         String currency,
         PaymentStatus status,
+        String failureReason,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -22,6 +23,7 @@ public record PaymentDto(
                 payment.getAmount(),
                 payment.getCurrency(),
                 payment.getStatus(),
+                payment.getFailureReason(),
                 payment.getCreatedAt(),
                 payment.getUpdatedAt()
         );

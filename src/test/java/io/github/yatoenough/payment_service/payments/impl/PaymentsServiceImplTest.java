@@ -101,7 +101,7 @@ class PaymentsServiceImplTest {
     void replayReturnsCachedPaymentWithoutSaving() {
         UUID id = UUID.randomUUID();
         Instant now = Instant.parse("2026-12-06T10:00:00Z");
-        PaymentDto cached = new PaymentDto(id, 1000, "USD", PaymentStatus.PENDING, now, now);
+        PaymentDto cached = new PaymentDto(id, 1000, "USD", PaymentStatus.PENDING, null, now, now);
         when(idempotency.claimOrReplay(eq(CLIENT), eq("k1"), anyString()))
                 .thenReturn(Optional.of(new CachedResponse(201, json.writeValueAsString(cached))));
 

@@ -1,6 +1,8 @@
 package io.github.yatoenough.payment_service.idempotency;
 
+import io.github.yatoenough.payment_service.TestClients;
 import io.github.yatoenough.payment_service.TestcontainersConfiguration;
+import io.github.yatoenough.payment_service.clients.ClientsService;
 import io.github.yatoenough.payment_service.payments.Payment;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -47,14 +50,21 @@ class IdempotentPaymentsIT {
     @MockitoSpyBean
     PaymentsRepository paymentsRepository;
 
+    @Autowired
+    ClientsService clients;
+
+    String apiKey;
+
     @BeforeEach
     void clean() {
         jdbc.update("delete from idempotency_keys");
         jdbc.update("delete from payments");
+        apiKey = TestClients.create(clients, "idempotency-it");
     }
 
     private MvcResult create(String key, String body) throws Exception {
         return mvc.perform(post("/payments")
+                        .header(HttpHeaders.AUTHORIZATION, TestClients.bearer(apiKey))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -94,6 +104,7 @@ class IdempotentPaymentsIT {
         create("k1", BODY);
 
         mvc.perform(post("/payments")
+                        .header(HttpHeaders.AUTHORIZATION, TestClients.bearer(apiKey))
                         .header("Idempotency-Key", "k1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":2000,\"currency\":\"USD\"}"))

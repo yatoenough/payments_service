@@ -1,6 +1,16 @@
 package io.github.yatoenough.payment_service.payments;
 
 import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
+import io.github.yatoenough.payment_service.clients.ClientsService;
+import io.github.yatoenough.payment_service.security.AuthenticatedClient;
+import io.github.yatoenough.payment_service.security.SecurityConfig;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import java.util.Optional;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -15,10 +25,27 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(PaymentsController.class)
+@Import(SecurityConfig.class)
 class PaymentsControllerErrorTest {
 
+    static final UUID CLIENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+
     @Autowired
+    WebApplicationContext context;
+
+    @MockitoBean
+    ClientsService clients;
+
     MockMvc mvc;
+
+    @BeforeEach
+    void authenticate() {
+        when(clients.authenticate("sk_test")).thenReturn(Optional.of(new AuthenticatedClient(CLIENT_ID, "test")));
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .apply(springSecurity())
+                .defaultRequest(get("/").header(HttpHeaders.AUTHORIZATION, "Bearer sk_test"))
+                .build();
+    }
 
     @MockitoBean
     PaymentsService service;

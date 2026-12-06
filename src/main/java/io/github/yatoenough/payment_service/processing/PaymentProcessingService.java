@@ -1,5 +1,6 @@
 package io.github.yatoenough.payment_service.processing;
 
+import io.github.yatoenough.payment_service.common.DbTimestamps;
 import io.github.yatoenough.payment_service.payments.Payment;
 import io.github.yatoenough.payment_service.payments.PaymentStatus;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
@@ -45,7 +46,7 @@ public class PaymentProcessingService {
         }
 
         PaymentStatus status = result.approved() ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED;
-        int updated = repository.completeIfPending(paymentId, status, result.failureReason(), clock.instant());
+        int updated = repository.completeIfPending(paymentId, status, result.failureReason(), DbTimestamps.now(clock));
         if (updated == 0) {
             log.info("Payment {} was completed concurrently, discarding result {}", paymentId, status);
         } else {

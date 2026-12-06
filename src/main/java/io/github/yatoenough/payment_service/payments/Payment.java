@@ -1,5 +1,6 @@
 package io.github.yatoenough.payment_service.payments;
 
+import io.github.yatoenough.payment_service.common.DbTimestamps;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -53,13 +54,13 @@ public class Payment {
         if (status == null) {
             status = PaymentStatus.PENDING;
         }
-        Instant now = Instant.now();
+        Instant now = DbTimestamps.now();
         createdAt = now;
         updatedAt = now;
     }
 
     @PreUpdate
     void onUpdate() {
-        updatedAt = Instant.now();
+        updatedAt = DbTimestamps.now();
     }
 }

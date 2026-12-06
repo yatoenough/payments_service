@@ -39,6 +39,12 @@ payments:
   demo-client:
     name: ${DEMO_CLIENT_NAME:demo}
     api-key: ${DEMO_API_KEY:}
+  processor:
+    failure-rate: 0.1
+    min-latency: 100ms
+    max-latency: 1500ms
+    recovery-after: 2m
+    recovery-interval: 60s
   idempotency:
     ttl: 24h
     cleanup-cron: "0 */15 * * * *"

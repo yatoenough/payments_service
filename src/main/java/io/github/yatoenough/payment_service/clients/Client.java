@@ -1,5 +1,6 @@
 package io.github.yatoenough.payment_service.clients;
 
+import io.github.yatoenough.payment_service.common.DbTimestamps;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -40,6 +41,6 @@ public class Client {
         if (id == null) {
             id = UUID.randomUUID();
         }
-        createdAt = Instant.now();
+        createdAt = DbTimestamps.now();
     }
 }

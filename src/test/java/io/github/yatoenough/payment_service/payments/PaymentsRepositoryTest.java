@@ -10,9 +10,11 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -115,5 +117,43 @@ class PaymentsRepositoryTest {
         var page = repository.findAll(PaymentSpecifications.filter(other, null, null), PageRequest.of(0, 10));
 
         assertThat(page.getTotalElements()).isZero();
+    }
+
+    @Test
+    void completeIfPendingUpdatesPendingPayment() {
+        Payment p = repository.saveAndFlush(payment(100));
+        Instant later = p.getUpdatedAt().plusSeconds(5);
+
+        int updated = repository.completeIfPending(p.getId(), PaymentStatus.FAILED, "card_declined", later);
+
+        Payment reloaded = repository.findById(p.getId()).orElseThrow();
+        assertThat(updated).isEqualTo(1);
+        assertThat(reloaded.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(reloaded.getFailureReason()).isEqualTo("card_declined");
+        assertThat(reloaded.getUpdatedAt()).isEqualTo(later);
+    }
+
+    @Test
+    void completeIfPendingNeverOverwritesFinalStatus() {
+        Payment p = repository.saveAndFlush(payment(100));
+        repository.completeIfPending(p.getId(), PaymentStatus.SUCCEEDED, null, Instant.now());
+
+        int updated = repository.completeIfPending(p.getId(), PaymentStatus.FAILED, "late", Instant.now());
+
+        assertThat(updated).isZero();
+        assertThat(repository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+    }
+
+    @Test
+    void findsOnlyStalePendingPaymentsOldestFirst() {
+        Payment older = repository.saveAndFlush(payment(100));
+        Payment newer = repository.saveAndFlush(payment(200));
+        Payment done = repository.saveAndFlush(payment(300));
+        repository.completeIfPending(done.getId(), PaymentStatus.SUCCEEDED, null, Instant.now());
+        Instant cutoff = newer.getCreatedAt().plusNanos(1000);
+
+        var stale = repository.findByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(PaymentStatus.PENDING, cutoff, Limit.of(10));
+
+        assertThat(stale).extracting(Payment::getId).containsExactly(older.getId(), newer.getId());
     }
 }

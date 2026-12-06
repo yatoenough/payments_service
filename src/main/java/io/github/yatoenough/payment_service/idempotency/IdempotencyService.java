@@ -1,5 +1,6 @@
 package io.github.yatoenough.payment_service.idempotency;
 
+import io.github.yatoenough.payment_service.common.DbTimestamps;
 import io.github.yatoenough.payment_service.idempotency.exception.IdempotencyKeyReusedException;
 import io.github.yatoenough.payment_service.idempotency.exception.IdempotencyRequestInProgressException;
 import org.springframework.stereotype.Service;
@@ -31,7 +32,7 @@ public class IdempotencyService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<CachedResponse> claimOrReplay(UUID clientId, String key, String requestHash) {
-        Instant now = clock.instant();
+        Instant now = DbTimestamps.now(clock);
         if (repository.claim(clientId, key, requestHash, now, now.plus(properties.ttl())) == 1) {
             return Optional.empty();
         }

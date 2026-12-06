@@ -44,8 +44,23 @@ jobs:
           name: test-reports
           path: build/reports/tests
 
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Test
+        run: uv run pytest
+
   build:
-    needs: [lint, test]
+    needs: [lint, test, frontend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -56,5 +71,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build jar
         run: ./gradlew bootJar
-      - name: Build Docker image
-        run: docker build -t payment-service:ci .
+      - name: Build Docker images
+        run: |
+          docker build -t payment-service:ci .
+          docker build -t payment-service-frontend:ci frontend

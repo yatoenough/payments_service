@@ -60,6 +60,27 @@ The API is then available on `http://localhost:8080`, with Swagger UI at `/swagg
 
 The Docker image is a multi-stage build. The runtime image contains only a JRE and the application, and runs as a non-root `app` user. The image defines a `HEALTHCHECK` against the readiness probe, so `docker ps` shows whether the service is healthy.
 
+## Demo frontend
+
+`frontend/` contains a small Streamlit app that showcases the API. It talks to the service over HTTP with the demo client's key and has four tabs:
+
+- **Create and track**: create a payment and watch its status change from PENDING to SUCCEEDED or FAILED, with timings.
+- **Idempotency**: send the same request again (replay) or a different payload with the same key (422).
+- **Concurrency**: fire up to 30 identical requests at once and see that only one payment is created.
+- **Live board**: create a batch of payments and watch them settle in real time.
+
+With Docker Compose it starts together with the API at `http://localhost:8501` (set `FRONTEND_PORT` to change it). `DEMO_API_KEY` must be set in `.env`.
+
+To run it locally, with [uv](https://docs.astral.sh/uv/):
+
+```sh
+cd frontend
+uv sync
+API_URL=http://localhost:8080 DEMO_API_KEY=<your key> uv run streamlit run app.py
+uv run pytest            # tests
+uv run ruff check .      # lint
+```
+
 ## Monitoring
 
 Spring Boot Actuator exposes operational endpoints under `/actuator`:
@@ -84,6 +105,8 @@ Authorization: Bearer <api key>
 Keys are stored only as SHA-256 hashes. For local use, set `DEMO_API_KEY` in `.env` and a client with that key is created on startup. A missing or unknown key returns `401` with error `UNAUTHORIZED`.
 
 Each payment and each idempotency key belongs to the client that created it. Requesting another client's payment returns `404`, and the same `Idempotency-Key` used by two clients creates two independent payments.
+
+Responses do not include the client: every payment you can see belongs to the client whose key you sent. Clients are managed in the database (`clients` table). There is no API for listing or creating them; the demo client is created from `DEMO_API_KEY` on startup.
 
 ## API
 
@@ -186,7 +209,7 @@ Every error uses the same response body:
 
 Integration tests start PostgreSQL with Testcontainers, so no local database setup is needed.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests and a Docker image build on every push and pull request.
+GitHub Actions (`.github/workflows/ci.yml`) runs lint and tests for the API and the frontend, and builds both Docker images, on every push and pull request.
 
 ## Project layout
 
@@ -202,6 +225,7 @@ src/main/java/io/github/yatoenough/payment_service
   processing        payment processor interface, simulated processor, async processing, recovery job
   security          API key authentication filter and security configuration
 src/main/resources/db/migration   Flyway migrations
+frontend/                         Streamlit demo app (uv project)
 ```
 
 ## License

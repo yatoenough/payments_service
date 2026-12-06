@@ -28,5 +28,16 @@ services:
       postgres:
         condition: service_healthy
 
+  frontend:
+    build: ./frontend
+    environment:
+      API_URL: http://app:8080
+      DEMO_API_KEY: ${DEMO_API_KEY:-}
+    ports:
+      - "${FRONTEND_PORT:-8501}:8501"
+    depends_on:
+      app:
+        condition: service_healthy
+
 volumes:
   postgres-data:

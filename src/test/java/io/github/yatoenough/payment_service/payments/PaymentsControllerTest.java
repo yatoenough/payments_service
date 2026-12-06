@@ -1,6 +1,7 @@
 package io.github.yatoenough.payment_service.payments;
 
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
+import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -9,7 +10,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -53,7 +53,7 @@ class PaymentsControllerTest {
     @Test
     void getReturns404WhenMissing() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.getPaymentById(id)).thenThrow(new NoSuchElementException());
+        when(service.getPaymentById(id)).thenThrow(new PaymentNotFoundException(id));
 
         mvc.perform(get("/payments/{id}", id)).andExpect(status().isNotFound());
     }

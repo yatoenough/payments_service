@@ -3,6 +3,7 @@ package io.github.yatoenough.payment_service.idempotency;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,7 +17,12 @@ import java.util.UUID;
 @Setter
 @Entity
 @Table(name = "idempotency_keys")
+@IdClass(IdempotencyKeyId.class)
 public class IdempotencyKey {
+
+    @Id
+    @Column(name = "client_id")
+    private UUID clientId;
 
     @Id
     @Column(name = "key", length = 255)

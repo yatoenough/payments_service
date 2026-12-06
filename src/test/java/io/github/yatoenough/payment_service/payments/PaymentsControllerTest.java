@@ -76,7 +76,7 @@ class PaymentsControllerTest {
     @Test
     void getReturnsPayment() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.getPaymentById(id)).thenReturn(payment(id));
+        when(service.getPaymentById(CLIENT_ID, id)).thenReturn(payment(id));
 
         mvc.perform(get("/payments/{id}", id))
                 .andExpect(status().isOk())
@@ -88,7 +88,7 @@ class PaymentsControllerTest {
     @Test
     void getReturns404WhenMissing() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.getPaymentById(id)).thenThrow(new PaymentNotFoundException(id));
+        when(service.getPaymentById(CLIENT_ID, id)).thenThrow(new PaymentNotFoundException(id));
 
         mvc.perform(get("/payments/{id}", id)).andExpect(status().isNotFound());
     }
@@ -100,7 +100,7 @@ class PaymentsControllerTest {
     @Test
     void postReturns201WithLocation() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.createPayment(eq("k1"), any(CreatePaymentDto.class))).thenReturn(result(id, false));
+        when(service.createPayment(eq(CLIENT_ID), eq("k1"), any(CreatePaymentDto.class))).thenReturn(result(id, false));
 
         mvc.perform(post("/payments")
                         .header("Idempotency-Key", "k1")
@@ -115,7 +115,7 @@ class PaymentsControllerTest {
     @Test
     void replayIsMarkedWithHeader() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.createPayment(eq("k1"), any(CreatePaymentDto.class))).thenReturn(result(id, true));
+        when(service.createPayment(eq(CLIENT_ID), eq("k1"), any(CreatePaymentDto.class))).thenReturn(result(id, true));
 
         mvc.perform(post("/payments")
                         .header("Idempotency-Key", "k1")
@@ -157,7 +157,8 @@ class PaymentsControllerTest {
 
     @Test
     void reusedKeyWithDifferentPayloadIs422() throws Exception {
-        when(service.createPayment(eq("k1"), any(CreatePaymentDto.class))).thenThrow(new IdempotencyKeyReusedException("k1"));
+        when(service.createPayment(eq(CLIENT_ID), eq("k1"), any(CreatePaymentDto.class)))
+                .thenThrow(new IdempotencyKeyReusedException("k1"));
 
         mvc.perform(post("/payments")
                         .header("Idempotency-Key", "k1")
@@ -170,7 +171,7 @@ class PaymentsControllerTest {
     @Test
     void listReturnsPageWithDefaults() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.listPayments(isNull(), isNull(), eq(PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt")))))
+        when(service.listPayments(eq(CLIENT_ID), isNull(), isNull(), eq(PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt")))))
                 .thenReturn(new PageImpl<>(List.of(payment(id)), PageRequest.of(0, 20), 1));
 
         mvc.perform(get("/payments"))
@@ -184,7 +185,7 @@ class PaymentsControllerTest {
 
     @Test
     void listPassesFiltersAndPaging() throws Exception {
-        when(service.listPayments(eq(PaymentStatus.SUCCEEDED), eq("USD"),
+        when(service.listPayments(eq(CLIENT_ID), eq(PaymentStatus.SUCCEEDED), eq("USD"),
                 eq(PageRequest.of(2, 5, Sort.by(Sort.Direction.DESC, "createdAt")))))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 5), 0));
 

@@ -23,6 +23,9 @@ public class Payment {
     @Id
     private UUID id;
 
+    @Column(name = "client_id", nullable = false, updatable = false)
+    private UUID clientId;
+
     @Column(nullable = false)
     private long amount;
 

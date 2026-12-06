@@ -22,8 +22,10 @@ class IdempotencyKeyCleanupJobIT {
     @Test
     void removesOnlyExpiredKeys() {
         jdbc.update("delete from idempotency_keys");
-        jdbc.update("insert into idempotency_keys (key, request_hash, expires_at) values ('old', 'h', now() - interval '1 minute')");
-        jdbc.update("insert into idempotency_keys (key, request_hash, expires_at) values ('live', 'h', now() + interval '1 hour')");
+        jdbc.update("insert into idempotency_keys (client_id, key, request_hash, expires_at) "
+                + "values ('00000000-0000-0000-0000-000000000000', 'old', 'h', now() - interval '1 minute')");
+        jdbc.update("insert into idempotency_keys (client_id, key, request_hash, expires_at) "
+                + "values ('00000000-0000-0000-0000-000000000000', 'live', 'h', now() + interval '1 hour')");
 
         job.cleanUp();
 

@@ -1,6 +1,9 @@
 package io.github.yatoenough.payment_service.payments;
 
+import io.github.yatoenough.payment_service.TestClients;
 import io.github.yatoenough.payment_service.TestcontainersConfiguration;
+import io.github.yatoenough.payment_service.clients.ClientsRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -9,6 +12,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,10 +26,21 @@ class PaymentsRepositoryTest {
     @Autowired
     PaymentsRepository repository;
 
+    @Autowired
+    ClientsRepository clients;
+
+    UUID client;
+
+    @BeforeEach
+    void createClient() {
+        client = TestClients.persist(clients, "payments-repo-test");
+    }
+
     private Payment payment(long amount) {
         Payment p = new Payment();
         p.setAmount(amount);
         p.setCurrency("USD");
+        p.setClientId(client);
         return p;
     }
 
@@ -59,9 +75,9 @@ class PaymentsRepositoryTest {
         saved(200, "USD", PaymentStatus.SUCCEEDED);
         saved(300, "EUR", PaymentStatus.SUCCEEDED);
 
-        var all = repository.findAll(PaymentSpecifications.filter(null, null), PageRequest.of(0, 10));
-        var succeeded = repository.findAll(PaymentSpecifications.filter(PaymentStatus.SUCCEEDED, null), PageRequest.of(0, 10));
-        var usdSucceeded = repository.findAll(PaymentSpecifications.filter(PaymentStatus.SUCCEEDED, "USD"), PageRequest.of(0, 10));
+        var all = repository.findAll(PaymentSpecifications.filter(client, null, null), PageRequest.of(0, 10));
+        var succeeded = repository.findAll(PaymentSpecifications.filter(client, PaymentStatus.SUCCEEDED, null), PageRequest.of(0, 10));
+        var usdSucceeded = repository.findAll(PaymentSpecifications.filter(client, PaymentStatus.SUCCEEDED, "USD"), PageRequest.of(0, 10));
 
         assertThat(all.getTotalElements()).isEqualTo(3);
         assertThat(succeeded.getTotalElements()).isEqualTo(2);
@@ -74,11 +90,30 @@ class PaymentsRepositoryTest {
             saved(i * 100, "USD", PaymentStatus.PENDING);
         }
 
-        var page = repository.findAll(PaymentSpecifications.filter(null, null),
+        var page = repository.findAll(PaymentSpecifications.filter(client, null, null),
                 PageRequest.of(1, 2, Sort.by(Sort.Direction.DESC, "createdAt")));
 
         assertThat(page.getContent()).hasSize(2);
         assertThat(page.getTotalElements()).isEqualTo(5);
         assertThat(page.getTotalPages()).isEqualTo(3);
+    }
+
+    @Test
+    void findByIdAndClientIdHidesOtherClientsPayments() {
+        Payment mine = repository.saveAndFlush(payment(100));
+        UUID other = TestClients.persist(clients, "other");
+
+        assertThat(repository.findByIdAndClientId(mine.getId(), client)).isPresent();
+        assertThat(repository.findByIdAndClientId(mine.getId(), other)).isEmpty();
+    }
+
+    @Test
+    void filterIsScopedToClient() {
+        saved(100, "USD", PaymentStatus.PENDING);
+        UUID other = TestClients.persist(clients, "other");
+
+        var page = repository.findAll(PaymentSpecifications.filter(other, null, null), PageRequest.of(0, 10));
+
+        assertThat(page.getTotalElements()).isZero();
     }
 }

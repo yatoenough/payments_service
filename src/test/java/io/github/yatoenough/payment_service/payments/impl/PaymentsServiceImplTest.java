@@ -40,6 +40,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class PaymentsServiceImplTest {
 
+    static final UUID CLIENT = UUID.randomUUID();
+
     @Mock
     PaymentsRepository repository;
 
@@ -65,33 +67,34 @@ class PaymentsServiceImplTest {
 
     @Test
     void createSavesPendingPaymentAndStoresResponse() {
-        when(idempotency.claimOrReplay(eq("k1"), anyString())).thenReturn(Optional.empty());
+        when(idempotency.claimOrReplay(eq(CLIENT), eq("k1"), anyString())).thenReturn(Optional.empty());
         when(repository.save(any(Payment.class))).thenAnswer(i -> {
             return persisted(i.getArgument(0));
         });
 
-        CreatePaymentResult result = service.createPayment("k1", new CreatePaymentDto(1000L, "USD"));
+        CreatePaymentResult result = service.createPayment(CLIENT, "k1", new CreatePaymentDto(1000L, "USD"));
 
         ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().getAmount()).isEqualTo(1000);
         assertThat(saved.getValue().getCurrency()).isEqualTo("USD");
+        assertThat(saved.getValue().getClientId()).isEqualTo(CLIENT);
         assertThat(result.status()).isEqualTo(201);
         assertThat(result.replayed()).isFalse();
         assertThat(result.payment().status()).isEqualTo(PaymentStatus.PENDING);
-        verify(idempotency).complete(eq("k1"), eq(saved.getValue().getId()), eq(201), anyString());
+        verify(idempotency).complete(eq(CLIENT), eq("k1"), eq(saved.getValue().getId()), eq(201), anyString());
     }
 
     @Test
     void createHashesRequestContents() {
-        when(idempotency.claimOrReplay(anyString(), anyString())).thenReturn(Optional.empty());
+        when(idempotency.claimOrReplay(any(), anyString(), anyString())).thenReturn(Optional.empty());
         when(repository.save(any(Payment.class))).thenAnswer(i -> {
             return persisted(i.getArgument(0));
         });
 
-        service.createPayment("k1", new CreatePaymentDto(1000L, "USD"));
+        service.createPayment(CLIENT, "k1", new CreatePaymentDto(1000L, "USD"));
 
-        verify(idempotency).claimOrReplay("k1", hasher.hash("POST /payments", 1000L, "USD"));
+        verify(idempotency).claimOrReplay(CLIENT, "k1", hasher.hash("POST /payments", 1000L, "USD"));
     }
 
     @Test
@@ -99,33 +102,33 @@ class PaymentsServiceImplTest {
         UUID id = UUID.randomUUID();
         Instant now = Instant.parse("2026-12-06T10:00:00Z");
         PaymentDto cached = new PaymentDto(id, 1000, "USD", PaymentStatus.PENDING, now, now);
-        when(idempotency.claimOrReplay(eq("k1"), anyString()))
+        when(idempotency.claimOrReplay(eq(CLIENT), eq("k1"), anyString()))
                 .thenReturn(Optional.of(new CachedResponse(201, json.writeValueAsString(cached))));
 
-        CreatePaymentResult result = service.createPayment("k1", new CreatePaymentDto(1000L, "USD"));
+        CreatePaymentResult result = service.createPayment(CLIENT, "k1", new CreatePaymentDto(1000L, "USD"));
 
         assertThat(result.replayed()).isTrue();
         assertThat(result.status()).isEqualTo(201);
         assertThat(result.payment()).isEqualTo(cached);
         verify(repository, never()).save(any());
-        verify(idempotency, never()).complete(any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
+        verify(idempotency, never()).complete(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
     }
 
     @Test
     void getReturnsPaymentWhenFound() {
         UUID id = UUID.randomUUID();
         Payment payment = new Payment();
-        when(repository.findById(id)).thenReturn(Optional.of(payment));
+        when(repository.findByIdAndClientId(id, CLIENT)).thenReturn(Optional.of(payment));
 
-        assertThat(service.getPaymentById(id)).isSameAs(payment);
+        assertThat(service.getPaymentById(CLIENT, id)).isSameAs(payment);
     }
 
     @Test
     void getThrowsWhenMissing() {
         UUID id = UUID.randomUUID();
-        when(repository.findById(id)).thenReturn(Optional.empty());
+        when(repository.findByIdAndClientId(id, CLIENT)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getPaymentById(id)).isInstanceOf(PaymentNotFoundException.class);
+        assertThatThrownBy(() -> service.getPaymentById(CLIENT, id)).isInstanceOf(PaymentNotFoundException.class);
     }
 
     @Test
@@ -136,7 +139,7 @@ class PaymentsServiceImplTest {
         when(repository.findAll(any(Specification.class), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(payment), pageable, 1));
 
-        Page<Payment> page = service.listPayments(PaymentStatus.PENDING, "USD", pageable);
+        Page<Payment> page = service.listPayments(CLIENT, PaymentStatus.PENDING, "USD", pageable);
 
         assertThat(page.getContent()).containsExactly(payment);
     }

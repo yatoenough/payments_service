@@ -8,7 +8,7 @@ import org.springframework.data.domain.Pageable;
 import java.util.UUID;
 
 public interface PaymentsService {
-    CreatePaymentResult createPayment(String idempotencyKey, CreatePaymentDto dto);
-    Payment getPaymentById(UUID id);
-    Page<Payment> listPayments(PaymentStatus status, String currency, Pageable pageable);
+    CreatePaymentResult createPayment(UUID clientId, String idempotencyKey, CreatePaymentDto dto);
+    Payment getPaymentById(UUID clientId, UUID id);
+    Page<Payment> listPayments(UUID clientId, PaymentStatus status, String currency, Pageable pageable);
 }

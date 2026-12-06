@@ -24,6 +24,7 @@ class IdempotencyServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-06T10:00:00Z");
     private static final Duration TTL = Duration.ofHours(24);
+    private static final UUID CLIENT = UUID.randomUUID();
 
     @Mock
     IdempotencyKeysRepository repository;
@@ -46,44 +47,44 @@ class IdempotencyServiceTest {
 
     @Test
     void newKeyIsClaimedWithTtlAndProceeds() {
-        when(repository.claim("k1", "h1", NOW, NOW.plus(TTL))).thenReturn(1);
+        when(repository.claim(CLIENT, "k1", "h1", NOW, NOW.plus(TTL))).thenReturn(1);
 
-        assertThat(service.claimOrReplay("k1", "h1")).isEmpty();
+        assertThat(service.claimOrReplay(CLIENT, "k1", "h1")).isEmpty();
     }
 
     @Test
     void liveKeyWithSameHashReplaysCachedResponse() {
-        when(repository.claim("k1", "h1", NOW, NOW.plus(TTL))).thenReturn(0);
-        when(repository.findById("k1")).thenReturn(Optional.of(stored("h1", 201, "{\"a\":1}")));
+        when(repository.claim(CLIENT, "k1", "h1", NOW, NOW.plus(TTL))).thenReturn(0);
+        when(repository.findById(new IdempotencyKeyId(CLIENT, "k1"))).thenReturn(Optional.of(stored("h1", 201, "{\"a\":1}")));
 
-        assertThat(service.claimOrReplay("k1", "h1"))
+        assertThat(service.claimOrReplay(CLIENT, "k1", "h1"))
                 .contains(new CachedResponse(201, "{\"a\":1}"));
     }
 
     @Test
     void liveKeyWithDifferentHashIsRejected() {
-        when(repository.claim("k1", "h2", NOW, NOW.plus(TTL))).thenReturn(0);
-        when(repository.findById("k1")).thenReturn(Optional.of(stored("h1", 201, "{}")));
+        when(repository.claim(CLIENT, "k1", "h2", NOW, NOW.plus(TTL))).thenReturn(0);
+        when(repository.findById(new IdempotencyKeyId(CLIENT, "k1"))).thenReturn(Optional.of(stored("h1", 201, "{}")));
 
-        assertThatThrownBy(() -> service.claimOrReplay("k1", "h2"))
+        assertThatThrownBy(() -> service.claimOrReplay(CLIENT, "k1", "h2"))
                 .isInstanceOf(IdempotencyKeyReusedException.class);
     }
 
     @Test
     void keyWithoutStoredResponseIsInProgress() {
-        when(repository.claim("k1", "h1", NOW, NOW.plus(TTL))).thenReturn(0);
-        when(repository.findById("k1")).thenReturn(Optional.of(stored("h1", null, null)));
+        when(repository.claim(CLIENT, "k1", "h1", NOW, NOW.plus(TTL))).thenReturn(0);
+        when(repository.findById(new IdempotencyKeyId(CLIENT, "k1"))).thenReturn(Optional.of(stored("h1", null, null)));
 
-        assertThatThrownBy(() -> service.claimOrReplay("k1", "h1"))
+        assertThatThrownBy(() -> service.claimOrReplay(CLIENT, "k1", "h1"))
                 .isInstanceOf(IdempotencyRequestInProgressException.class);
     }
 
     @Test
     void keyVanishingAfterFailedClaimIsInProgress() {
-        when(repository.claim("k1", "h1", NOW, NOW.plus(TTL))).thenReturn(0);
-        when(repository.findById("k1")).thenReturn(Optional.empty());
+        when(repository.claim(CLIENT, "k1", "h1", NOW, NOW.plus(TTL))).thenReturn(0);
+        when(repository.findById(new IdempotencyKeyId(CLIENT, "k1"))).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.claimOrReplay("k1", "h1"))
+        assertThatThrownBy(() -> service.claimOrReplay(CLIENT, "k1", "h1"))
                 .isInstanceOf(IdempotencyRequestInProgressException.class);
     }
 
@@ -91,9 +92,9 @@ class IdempotencyServiceTest {
     void completeStoresResponse() {
         IdempotencyKey key = stored("h1", null, null);
         UUID paymentId = UUID.randomUUID();
-        when(repository.findById("k1")).thenReturn(Optional.of(key));
+        when(repository.findById(new IdempotencyKeyId(CLIENT, "k1"))).thenReturn(Optional.of(key));
 
-        service.complete("k1", paymentId, 201, "{\"id\":1}");
+        service.complete(CLIENT, "k1", paymentId, 201, "{\"id\":1}");
 
         assertThat(key.getPaymentId()).isEqualTo(paymentId);
         assertThat(key.getResponseStatus()).isEqualTo(201);

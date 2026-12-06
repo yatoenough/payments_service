@@ -53,7 +53,7 @@ class PaymentsControllerErrorTest {
     @Test
     void notFoundReturnsErrorResponse() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.getPaymentById(id)).thenThrow(new PaymentNotFoundException(id));
+        when(service.getPaymentById(CLIENT_ID, id)).thenThrow(new PaymentNotFoundException(id));
 
         mvc.perform(get("/payments/{id}", id))
                 .andExpect(status().isNotFound())
@@ -145,7 +145,7 @@ class PaymentsControllerErrorTest {
     @Test
     void unexpectedExceptionHidesInternals() throws Exception {
         UUID id = UUID.randomUUID();
-        when(service.getPaymentById(id)).thenThrow(new IllegalStateException("db password leaked"));
+        when(service.getPaymentById(CLIENT_ID, id)).thenThrow(new IllegalStateException("db password leaked"));
 
         mvc.perform(get("/payments/{id}", id))
                 .andExpect(status().isInternalServerError())

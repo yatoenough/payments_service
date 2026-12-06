@@ -70,7 +70,9 @@ class PaymentsRepositoryTest {
 
     @Test
     void paginates() {
-        for (int i = 1; i <= 5; i++) saved(i * 100, "USD", PaymentStatus.PENDING);
+        for (int i = 1; i <= 5; i++) {
+            saved(i * 100, "USD", PaymentStatus.PENDING);
+        }
 
         var page = repository.findAll(PaymentSpecifications.filter(null, null),
                 PageRequest.of(1, 2, Sort.by(Sort.Direction.DESC, "createdAt")));

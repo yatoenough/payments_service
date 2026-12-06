@@ -1,0 +1,14 @@
+.git
+.github
+.gradle
+build
+bin
+.idea
+*.iml
+.settings
+.project
+.factorypath
+*.env
+.example.env
+HELP.md
+README.md

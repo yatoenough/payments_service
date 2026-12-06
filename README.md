@@ -85,6 +85,8 @@ Keys are stored only as SHA-256 hashes. For local use, set `DEMO_API_KEY` in `.e
 
 Each payment and each idempotency key belongs to the client that created it. Requesting another client's payment returns `404`, and the same `Idempotency-Key` used by two clients creates two independent payments.
 
+Responses do not include the client: every payment you can see belongs to the client whose key you sent. Clients are managed in the database (`clients` table). There is no API for listing or creating them; the demo client is created from `DEMO_API_KEY` on startup.
+
 ## API
 
 | Method | Path             | Description                                        |

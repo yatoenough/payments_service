@@ -21,3 +21,7 @@ springdoc:
     path: /api-docs
   swagger-ui:
     path: /swagger
+payments:
+  idempotency:
+    ttl: 24h
+    cleanup-cron: "0 */15 * * * *"

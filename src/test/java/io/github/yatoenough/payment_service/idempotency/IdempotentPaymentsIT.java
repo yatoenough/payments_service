@@ -129,6 +129,20 @@ class IdempotentPaymentsIT {
     }
 
     @Test
+    void expiredKeyIsTreatedAsNewRequest() throws Exception {
+        MvcResult first = create("k1", BODY);
+        jdbc.update("update idempotency_keys set expires_at = now() - interval '1 hour'");
+
+        MvcResult second = create("k1", "{\"amount\":2000,\"currency\":\"EUR\"}");
+
+        assertThat(second.getResponse().getStatus()).isEqualTo(201);
+        assertThat(second.getResponse().getHeader("Idempotent-Replayed")).isNull();
+        assertThat(second.getResponse().getContentAsString()).isNotEqualTo(first.getResponse().getContentAsString());
+        assertThat(count("payments")).isEqualTo(2);
+        assertThat(count("idempotency_keys")).isEqualTo(1);
+    }
+
+    @Test
     void concurrentDuplicatesCreateExactlyOnePayment() throws Exception {
         int threads = 10;
         ExecutorService pool = Executors.newFixedThreadPool(threads);

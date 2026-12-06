@@ -5,11 +5,11 @@ import io.github.yatoenough.payment_service.payments.PaymentStatus;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
 import io.github.yatoenough.payment_service.payments.PaymentsService;
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
+import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 @Service
@@ -37,7 +37,7 @@ public class PaymentsServiceImpl implements PaymentsService {
     @Transactional(readOnly = true)
     public Payment getPaymentById(UUID id) {
         return this.paymentsRepository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException("Payment not found: " + id));
+                .orElseThrow(() -> new PaymentNotFoundException(id));
     }
 
 }

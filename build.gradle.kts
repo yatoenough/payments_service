@@ -1,5 +1,6 @@
 plugins {
     java
+    checkstyle
     id("org.springframework.boot") version "4.2.0"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -12,6 +13,12 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
     }
+}
+
+checkstyle {
+    toolVersion = "14.5.0"
+    configDirectory = file("config/checkstyle")
+    maxWarnings = 0
 }
 
 repositories {

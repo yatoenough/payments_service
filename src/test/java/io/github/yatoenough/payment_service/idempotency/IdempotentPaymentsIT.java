@@ -16,10 +16,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.*;
-import java.util.stream.Collectors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -159,13 +163,15 @@ class IdempotentPaymentsIT {
         ready.await();
         go.countDown();
 
-        Set<String> bodies = new java.util.HashSet<>();
+        Set<String> bodies = new HashSet<>();
         long replays = 0;
         for (Future<MvcResult> f : futures) {
             MvcResult r = f.get(30, TimeUnit.SECONDS);
             assertThat(r.getResponse().getStatus()).isEqualTo(201);
             bodies.add(r.getResponse().getContentAsString());
-            if ("true".equals(r.getResponse().getHeader("Idempotent-Replayed"))) replays++;
+            if ("true".equals(r.getResponse().getHeader("Idempotent-Replayed"))) {
+                replays++;
+            }
         }
         pool.shutdownNow();
 

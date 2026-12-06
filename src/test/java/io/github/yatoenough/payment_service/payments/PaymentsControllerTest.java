@@ -7,15 +7,20 @@ import io.github.yatoenough.payment_service.payments.exception.PaymentNotFoundEx
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -133,5 +138,60 @@ class PaymentsControllerTest {
                         .content("{\"amount\":1000,\"currency\":\"USD\"}"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.error").value("IDEMPOTENCY_KEY_REUSED"));
+    }
+
+    @Test
+    void listReturnsPageWithDefaults() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(service.listPayments(isNull(), isNull(), eq(PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt")))))
+                .thenReturn(new PageImpl<>(List.of(payment(id)), PageRequest.of(0, 20), 1));
+
+        mvc.perform(get("/payments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    void listPassesFiltersAndPaging() throws Exception {
+        when(service.listPayments(eq(PaymentStatus.SUCCEEDED), eq("USD"),
+                eq(PageRequest.of(2, 5, Sort.by(Sort.Direction.DESC, "createdAt")))))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(2, 5), 0));
+
+        mvc.perform(get("/payments").param("status", "SUCCEEDED").param("currency", "USD")
+                        .param("page", "2").param("size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
+    void listRejectsOversizedPage() throws Exception {
+        mvc.perform(get("/payments").param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    void listRejectsNegativePage() throws Exception {
+        mvc.perform(get("/payments").param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    void listRejectsUnknownStatus() throws Exception {
+        mvc.perform(get("/payments").param("status", "BOGUS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
+    void listRejectsInvalidCurrency() throws Exception {
+        mvc.perform(get("/payments").param("currency", "xx"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"));
     }
 }

@@ -2,9 +2,16 @@ package io.github.yatoenough.payment_service.payments;
 
 import io.github.yatoenough.payment_service.payments.dto.CreatePaymentDto;
 import io.github.yatoenough.payment_service.payments.dto.PaymentDto;
+import io.github.yatoenough.payment_service.payments.dto.PageResponse;
+import io.github.yatoenough.payment_service.payments.validation.Iso4217Currency;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -20,6 +27,16 @@ public class PaymentsController {
 
     public PaymentsController(PaymentsService paymentsService) {
         this.paymentsService = paymentsService;
+    }
+
+    @GetMapping
+    public PageResponse<PaymentDto> listPayments(
+            @RequestParam(required = false) PaymentStatus status,
+            @RequestParam(required = false) @Iso4217Currency String currency,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return PageResponse.from(paymentsService.listPayments(status, currency, pageable), PaymentDto::from);
     }
 
     @GetMapping("/{id}")

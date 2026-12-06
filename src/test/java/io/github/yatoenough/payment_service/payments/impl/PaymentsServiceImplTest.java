@@ -16,9 +16,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -120,5 +126,18 @@ class PaymentsServiceImplTest {
         when(repository.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getPaymentById(id)).isInstanceOf(PaymentNotFoundException.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listDelegatesToRepositoryWithSpecAndPageable() {
+        Payment payment = persisted(new Payment());
+        Pageable pageable = PageRequest.of(0, 20);
+        when(repository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(payment), pageable, 1));
+
+        Page<Payment> page = service.listPayments(PaymentStatus.PENDING, "USD", pageable);
+
+        assertThat(page.getContent()).containsExactly(payment);
     }
 }

@@ -1,9 +1,10 @@
 package io.github.yatoenough.payment_service.payments;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 import java.util.UUID;
 
 @Repository
-public interface PaymentsRepository extends JpaRepository<Payment, UUID> { }
+public interface PaymentsRepository extends JpaRepository<Payment, UUID>, JpaSpecificationExecutor<Payment> { }

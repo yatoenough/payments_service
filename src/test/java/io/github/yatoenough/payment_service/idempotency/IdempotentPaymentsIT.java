@@ -1,6 +1,8 @@
 package io.github.yatoenough.payment_service.idempotency;
 
+import io.github.yatoenough.payment_service.TestClients;
 import io.github.yatoenough.payment_service.TestcontainersConfiguration;
+import io.github.yatoenough.payment_service.clients.ClientsService;
 import io.github.yatoenough.payment_service.payments.Payment;
 import io.github.yatoenough.payment_service.payments.PaymentsRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -28,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -47,14 +51,25 @@ class IdempotentPaymentsIT {
     @MockitoSpyBean
     PaymentsRepository paymentsRepository;
 
+    @Autowired
+    ClientsService clients;
+
+    String apiKey;
+
     @BeforeEach
     void clean() {
         jdbc.update("delete from idempotency_keys");
         jdbc.update("delete from payments");
+        apiKey = TestClients.create(clients, "idempotency-it");
     }
 
     private MvcResult create(String key, String body) throws Exception {
+        return createAs(apiKey, key, body);
+    }
+
+    private MvcResult createAs(String clientKey, String key, String body) throws Exception {
         return mvc.perform(post("/payments")
+                        .header(HttpHeaders.AUTHORIZATION, TestClients.bearer(clientKey))
                         .header("Idempotency-Key", key)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -94,6 +109,7 @@ class IdempotentPaymentsIT {
         create("k1", BODY);
 
         mvc.perform(post("/payments")
+                        .header(HttpHeaders.AUTHORIZATION, TestClients.bearer(apiKey))
                         .header("Idempotency-Key", "k1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":2000,\"currency\":\"USD\"}"))
@@ -144,6 +160,44 @@ class IdempotentPaymentsIT {
         assertThat(second.getResponse().getContentAsString()).isNotEqualTo(first.getResponse().getContentAsString());
         assertThat(count("payments")).isEqualTo(2);
         assertThat(count("idempotency_keys")).isEqualTo(1);
+    }
+
+    @Test
+    void sameKeyFromDifferentClientsCreatesSeparatePayments() throws Exception {
+        String otherKey = TestClients.create(clients, "other-client");
+
+        MvcResult mine = createAs(apiKey, "shared-key", BODY);
+        MvcResult theirs = createAs(otherKey, "shared-key", "{\"amount\":5,\"currency\":\"EUR\"}");
+
+        assertThat(mine.getResponse().getStatus()).isEqualTo(201);
+        assertThat(theirs.getResponse().getStatus()).isEqualTo(201);
+        assertThat(theirs.getResponse().getHeader("Idempotent-Replayed")).isNull();
+        assertThat(count("payments")).isEqualTo(2);
+    }
+
+    @Test
+    void clientCannotReadAnotherClientsPayment() throws Exception {
+        String otherKey = TestClients.create(clients, "other-client");
+        String location = create("k1", BODY).getResponse().getHeader("Location");
+
+        mvc.perform(get(location).header(HttpHeaders.AUTHORIZATION, TestClients.bearer(otherKey)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("NOT_FOUND"));
+        mvc.perform(get(location).header(HttpHeaders.AUTHORIZATION, TestClients.bearer(apiKey)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void listShowsOnlyOwnPayments() throws Exception {
+        String otherKey = TestClients.create(clients, "other-client");
+        create("k1", BODY);
+        create("k2", BODY);
+        createAs(otherKey, "k3", BODY);
+
+        mvc.perform(get("/payments").header(HttpHeaders.AUTHORIZATION, TestClients.bearer(apiKey)))
+                .andExpect(jsonPath("$.totalElements").value(2));
+        mvc.perform(get("/payments").header(HttpHeaders.AUTHORIZATION, TestClients.bearer(otherKey)))
+                .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test

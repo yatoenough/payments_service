@@ -1,11 +1,14 @@
 package io.github.yatoenough.payment_service.common;
 
+import io.github.yatoenough.payment_service.TestClients;
 import io.github.yatoenough.payment_service.TestcontainersConfiguration;
+import io.github.yatoenough.payment_service.clients.ClientsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +22,9 @@ class ActuatorIT {
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    ClientsService clients;
 
     @Test
     void healthIsUp() throws Exception {
@@ -56,9 +62,17 @@ class ActuatorIT {
     }
 
     @Test
-    void sensitiveEndpointsAreNotExposed() throws Exception {
+    void sensitiveEndpointsRequireAuthentication() throws Exception {
+        mvc.perform(get("/actuator/env"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void sensitiveEndpointsAreNotExposedEvenToClients() throws Exception {
+        String key = TestClients.create(clients, "actuator-it");
         for (String endpoint : new String[] {"env", "beans", "configprops", "heapdump", "loggers", "metrics"}) {
-            mvc.perform(get("/actuator/" + endpoint))
+            mvc.perform(get("/actuator/" + endpoint).header(HttpHeaders.AUTHORIZATION, TestClients.bearer(key)))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.error").value("NOT_FOUND"));
         }

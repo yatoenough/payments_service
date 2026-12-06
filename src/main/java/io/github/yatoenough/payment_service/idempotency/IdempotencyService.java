@@ -30,12 +30,12 @@ public class IdempotencyService {
      * same request was already completed.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<CachedResponse> claimOrReplay(String key, String requestHash) {
+    public Optional<CachedResponse> claimOrReplay(UUID clientId, String key, String requestHash) {
         Instant now = clock.instant();
-        if (repository.claim(key, requestHash, now, now.plus(properties.ttl())) == 1) {
+        if (repository.claim(clientId, key, requestHash, now, now.plus(properties.ttl())) == 1) {
             return Optional.empty();
         }
-        IdempotencyKey existing = repository.findById(key)
+        IdempotencyKey existing = repository.findById(new IdempotencyKeyId(clientId, key))
                 .orElseThrow(() -> new IdempotencyRequestInProgressException(key));
         if (!existing.getRequestHash().equals(requestHash)) {
             throw new IdempotencyKeyReusedException(key);
@@ -47,8 +47,8 @@ public class IdempotencyService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void complete(String key, UUID paymentId, int status, String body) {
-        IdempotencyKey entry = repository.findById(key)
+    public void complete(UUID clientId, String key, UUID paymentId, int status, String body) {
+        IdempotencyKey entry = repository.findById(new IdempotencyKeyId(clientId, key))
                 .orElseThrow(() -> new IllegalStateException("Idempotency key not claimed: " + key));
         entry.setPaymentId(paymentId);
         entry.setResponseStatus(status);

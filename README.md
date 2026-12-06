@@ -203,3 +203,7 @@ src/main/java/io/github/yatoenough/payment_service
   security          API key authentication filter and security configuration
 src/main/resources/db/migration   Flyway migrations
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
